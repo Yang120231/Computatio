@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-/** Builds and queries a feature-count tree for arbitrary indexed values. */
 public abstract class AbstractMultisetIndex<R> {
     protected IndexBranch<R> rootIndexBranch;
     protected List<R> unindexedSerial;

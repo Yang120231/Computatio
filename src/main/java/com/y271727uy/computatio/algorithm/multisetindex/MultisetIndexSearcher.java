@@ -10,7 +10,6 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
-/** Iterator over the candidates returned by a multiset-index search. */
 public final class MultisetIndexSearcher<R> implements Iterator<R>, Iterable<R> {
     private List<R> results = List.of();
     private int cursor;

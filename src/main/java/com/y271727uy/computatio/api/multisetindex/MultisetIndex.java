@@ -1,8 +1,7 @@
 package com.y271727uy.computatio.api.multisetindex;
 
 import com.y271727uy.computatio.algorithm.multisetindex.AbstractMultisetIndex;
-import com.y271727uy.computatio.algorithm.multisetindex.FeatureCountTable;
-import com.y271727uy.computatio.algorithm.multisetindex.IntLongMultiset;
+import com.y271727uy.computatio.algorithm.multisetindex.CountingMultisetIndex;
 
 import java.util.Collection;
 import java.util.Comparator;
@@ -13,9 +12,9 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 public final class MultisetIndex<R> {
-    private final IndexedDatabase<R> database;
+    private final CountingMultisetIndex<R> database;
 
-    private MultisetIndex(IndexedDatabase<R> database) {
+    private MultisetIndex(CountingMultisetIndex<R> database) {
         this.database = database;
     }
 
@@ -31,7 +30,11 @@ public final class MultisetIndex<R> {
         Objects.requireNonNull(values, "values");
         Objects.requireNonNull(featureExtractor, "featureExtractor");
         Objects.requireNonNull(options, "options");
-        IndexedDatabase<R> database = new IndexedDatabase<>(featureExtractor, options);
+        CountingMultisetIndex<R> database = new CountingMultisetIndex<>(
+                value -> FeatureMultiset.require(featureExtractor.apply(value), "feature extractor result").internal(),
+                options.supportsParallel,
+                (value, table) -> options.tableConsumer.accept(value, available -> table.match(available.internal())),
+                options.fallbackComparator);
         AbstractMultisetIndex.build(database, values);
         return new MultisetIndex<>(database);
     }
@@ -49,14 +52,14 @@ public final class MultisetIndex<R> {
     }
 
     public int size() {
-        return database.valueCount;
+        return database.valueCount();
     }
     public int indexedSize() {
-        return database.indexedValueCount;
+        return database.indexedValueCount();
     }
 
     public int fallbackSize() {
-        return database.fallbackValueCount;
+        return database.fallbackValueCount();
     }
 
     public static final class Options<R> {
@@ -86,50 +89,6 @@ public final class MultisetIndex<R> {
         public Options<R> fallbackComparator(Comparator<? super R> comparator) {
             return new Options<>(supportsParallel, tableConsumer,
                     Objects.requireNonNull(comparator, "comparator"));
-        }
-    }
-
-    private static final class IndexedDatabase<R> extends AbstractMultisetIndex<R> {
-        private final Function<R, FeatureMultiset> featureExtractor;
-        private final Options<R> options;
-        private int valueCount;
-        private int indexedValueCount;
-        private int fallbackValueCount;
-
-        private IndexedDatabase(Function<R, FeatureMultiset> featureExtractor, Options<R> options) {
-            this.featureExtractor = featureExtractor;
-            this.options = options;
-        }
-
-        @Override
-        protected IntLongMultiset extractFeatureMultiset(R value) {
-            valueCount++;
-            FeatureMultiset features = FeatureMultiset.require(
-                    featureExtractor.apply(value), "feature extractor result");
-            if (features.size() == 0) {
-                fallbackValueCount++;
-            } else {
-                indexedValueCount++;
-            }
-            return features.internal();
-        }
-
-        @Override
-        protected void setFeatureCountTable(R value, FeatureCountTable table) {
-            options.tableConsumer.accept(value, available -> table.match(available.internal()));
-        }
-
-        @Override
-        protected boolean supportsParallel(R value) {
-            return options.supportsParallel.test(value);
-        }
-
-        @Override
-        protected void finishBuild() {
-            super.finishBuild();
-            if (options.fallbackComparator != null) {
-                unindexedSerial.sort(options.fallbackComparator);
-            }
         }
     }
 }

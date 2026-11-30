@@ -12,6 +12,8 @@
  *   <li>{@link com.y271727uy.computatio.api.cycle.CycleCheck} cancels; a
  *   {@link com.y271727uy.computatio.api.cycle.CycleBudget} is a check that also carries one shared allowance and throws
  *   {@link com.y271727uy.computatio.api.cycle.CycleBudgetExhaustedException} when it runs out.</li>
+ *   <li>{@link com.y271727uy.computatio.api.cycle.FailureMemo}: reuses proven monotone failures for equal or dominated
+ *   requests of the same structure.</li>
  * </ul>
  */
 package com.y271727uy.computatio.api.cycle;

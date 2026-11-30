@@ -5,7 +5,6 @@ import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 
 import java.util.Arrays;
 
-/** Primitive feature-count multiset used by the multiset index. */
 public class IntLongMultiset extends Int2LongOpenHashMap implements Iterable<Int2LongMap.Entry> {
     public static final IntLongMultiset EMPTY = new Empty();
 

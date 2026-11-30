@@ -2,9 +2,15 @@ package com.y271727uy.computatio.api.cycle;
 
 import com.y271727uy.computatio.algorithm.amount.PlannerAmount;
 import com.y271727uy.computatio.algorithm.cycle.Cancellation;
+import com.y271727uy.computatio.algorithm.cycle.CycleRun;
+import com.y271727uy.computatio.algorithm.cycle.CycleSolution;
+import com.y271727uy.computatio.algorithm.cycle.CycleSolveDiagnostic;
+import com.y271727uy.computatio.algorithm.cycle.CycleSolveMetrics;
 import com.y271727uy.computatio.algorithm.cycle.PlanningBudget;
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -66,5 +72,41 @@ final class Bridge {
 
     static CycleBudgetExhaustedException exhausted(PlanningBudget.Exhausted exhausted) {
         return CycleBudgetExhaustedException.of(exhausted);
+    }
+
+    /** An internal solution in the caller's keys and recipes, indexed as {@code keys} and {@code recipes}. */
+    static <K, R> CyclePlan<K, R> plan(CycleSolution solution, List<K> keys, List<R> recipes) {
+        List<CyclePlan.Run<R>> runs = new ArrayList<>(solution.plan().size());
+        for (CycleRun run : solution.plan()) {
+            runs.add(new CyclePlan.Run<>(recipes.get(run.transition()), run.count().toBigInteger(), run.repeatWidth(),
+                run.plannerRepetitions().toBigInteger()));
+        }
+        List<R> witness = new ArrayList<>(solution.witness().size());
+        for (int transition : solution.witness()) witness.add(recipes.get(transition));
+        List<CyclePlan.Diagnostic> diagnostics = new ArrayList<>(solution.diagnostics().size());
+        for (CycleSolveDiagnostic diagnostic : solution.diagnostics()) {
+            diagnostics.add(new CyclePlan.Diagnostic(diagnostic.code().name(), diagnostic.message()));
+        }
+        List<Map<K, BigInteger>> candidates = new ArrayList<>();
+        for (Map<Integer, PlannerAmount> candidate : solution.startupCandidates()) {
+            candidates.add(indexed(candidate, keys));
+        }
+        CycleSolveMetrics m = solution.metrics();
+        return new CyclePlan<>(CycleStatus.valueOf(solution.status().name()), solution.hasExactExecutionCounts(),
+            indexed(solution.firings(), recipes), indexed(solution.externalDemand(), keys),
+            indexed(solution.requiredSeed(), keys), indexed(solution.seedShortfall(), keys),
+            indexed(solution.produced(), keys), indexed(solution.deliverable(), keys),
+            List.copyOf(runs), List.copyOf(witness), List.copyOf(diagnostics),
+            new CyclePlan.Metrics(m.relevantKeys(), m.transitions(), m.statesVisited(), m.statesExpanded(),
+                m.witnessLength(), m.seedLadderSteps(), m.stateBudgetExhausted(), m.firingDepthTruncated(),
+                m.amountOverflowTruncated(), m.greedyCandidates(), m.lookaheadNodes(), m.heuristicMacroSteps(),
+                m.heuristicBudgetExhausted()),
+            List.copyOf(candidates));
+    }
+
+    private static <T> Map<T, BigInteger> indexed(Map<Integer, PlannerAmount> values, List<T> names) {
+        Map<T, BigInteger> result = new LinkedHashMap<>();
+        values.forEach((index, amount) -> result.put(names.get(index), amount.toBigInteger()));
+        return result;
     }
 }

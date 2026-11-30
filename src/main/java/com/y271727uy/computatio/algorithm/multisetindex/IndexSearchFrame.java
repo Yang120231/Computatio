@@ -1,6 +1,5 @@
 package com.y271727uy.computatio.algorithm.multisetindex;
 
-/** Search state holder retained for source compatibility with the upstream API. */
 public final class IndexSearchFrame<R> {
     boolean probeByBranch;
     int cursor;
