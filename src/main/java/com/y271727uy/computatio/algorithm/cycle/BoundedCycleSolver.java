@@ -887,26 +887,37 @@ public final class BoundedCycleSolver implements CycleSolver {
         if (total(counts).compareTo(threshold) < 0) return null;
         PlannerAmount[] remaining = counts.clone(), marking = start.clone();
         List<BatchFiring> witness = new ArrayList<>();
+        // Every retained step is charged as it joins the witness, exactly as the greedy construction does, so a long
+        // tail stops at the memory cap instead of exhausting the heap. A rejected attempt returns its charge: the
+        // greedy construction then rebuilds the whole vector and charges its own steps.
+        long retainedBefore = memory.retainedBytes();
         for (int blocks = 0; blocks < PROPORTIONAL_MAX_BLOCKS && total(remaining).compareTo(threshold) >= 0;
                 blocks++) {
             ProportionalBlock block = proportionalBlock(model, marking, remaining, cancellation);
             if (block == null) break;
-            witness.addAll(block.batches());
+            for (BatchFiring firing : block.batches()) {
+                memory.retain(64L + CycleMemoryBudget.integerBytes(firing.exactCount()));
+                witness.add(firing);
+            }
             marking = block.marking();
             for (int t = 0; t < remaining.length; t++) remaining[t] = remaining[t].subtract(block.fired()[t]);
         }
         if (witness.isEmpty()) return null;
         if (!isZero(remaining)) {
-            // Below the threshold (or when no further block repeats) the greedy laps are few; keep its own budget.
-            CycleMemoryBudget scratch = new CycleMemoryBudget(Long.MAX_VALUE);
-            List<BatchFiring> tail = greedyWitness(model, remaining, cancellation, scratch, false, marking, false);
-            if (tail == null) return null;
+            // Usually a small remainder; when blocks stop early it can be long, and it shares the caller's cap.
+            List<BatchFiring> tail = greedyWitness(model, remaining, cancellation, memory, false, marking, false);
+            if (tail == null) {
+                memory.release(memory.retainedBytes() - retainedBefore);
+                return null;
+            }
             witness.addAll(tail);
         }
         // Accept only a witness that the solver's own replay runs from the captured stock, unchanged.
         Simulation replay = simulate(model, start, witness);
-        if (!replay.lazySeed.isEmpty() || !Arrays.equals(summarize(model, witness).counts, counts)) return null;
-        for (BatchFiring firing : witness) memory.retain(64L + CycleMemoryBudget.integerBytes(firing.exactCount()));
+        if (!replay.lazySeed.isEmpty() || !Arrays.equals(summarize(model, witness).counts, counts)) {
+            memory.release(memory.retainedBytes() - retainedBefore);
+            return null;
+        }
         return witness;
     }
 
